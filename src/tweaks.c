@@ -1309,7 +1309,7 @@ static void arrow_key_set_toggle(void* priv, int delta)
 static MENU_UPDATE_FUNC(arrow_key_set_display)
 {
     MENU_SET_VALUE(
-        arrow_keys_use_set ? "ON" : "OFF"
+        arrow_keys_use_set ? "开" : "关"
     );
     MENU_SET_ICON(MNI_BOOL(arrow_keys_use_set), 0);
     MENU_SET_ENABLED(arrow_keys_use_set);
@@ -1860,24 +1860,24 @@ static char* get_warn_msg(char* separator)
     static char msg[15 + 24 + 15 + 21 + 20 + 10 /* Termination \0 and some spare */];
     msg[0] = '\0';
     // Max length: 15 (only one can be active)
-    if (warn_code & 1 && warn_mode==1) { STR_APPEND(msg, "模式不是 M%s", separator); }
-    if (warn_code & 1 && warn_mode==2) { STR_APPEND(msg, "模式不是 Av%s", separator); }
-    if (warn_code & 1 && warn_mode==3) { STR_APPEND(msg, "模式不是 Tv%s", separator); }
-    if (warn_code & 1 && warn_mode==4) { STR_APPEND(msg, "模式不是 P%s", separator); }
+    if (warn_code & 1 && warn_mode==1) { STR_APPEND(msg, "模式非 M%s", separator); }
+    if (warn_code & 1 && warn_mode==2) { STR_APPEND(msg, "模式非 Av%s", separator); }
+    if (warn_code & 1 && warn_mode==3) { STR_APPEND(msg, "模式非 Tv%s", separator); }
+    if (warn_code & 1 && warn_mode==4) { STR_APPEND(msg, "模式非 P%s", separator); }
 
     // Max length: 24 (only one can be active)
-    if (warn_code & 2 && warn_picq==1) { STR_APPEND(msg, "图像质量不是RAW%s", separator); } 
-    if (warn_code & 2 && warn_picq==2) { STR_APPEND(msg, "图像质量不是精细%s", separator); } 
+    if (warn_code & 2 && warn_picq==1) { STR_APPEND(msg, "画质非 RAW%s", separator); } 
+    if (warn_code & 2 && warn_picq==2) { STR_APPEND(msg, "画质非精细%s", separator); } 
 
     // Length: 15
     if (warn_code & 4) { STR_APPEND(msg, "ALO 已启用%s", separator); } 
 
     // Length: 21
-    if (warn_code & 8) { STR_APPEND(msg, "白平衡不是自动%s", separator); } 
+    if (warn_code & 8) { STR_APPEND(msg, "白平衡非自动%s", separator); } 
 
     // Max length: 20 (only one can be active)
-    if (warn_code & 16 && warn_mf == 1) { STR_APPEND(msg, "对焦不是自动%s", separator); } 
-    if (warn_code & 16 && warn_mf == 2) { STR_APPEND(msg, "对焦不是手动%s", separator); } 
+    if (warn_code & 16 && warn_mf == 1) { STR_APPEND(msg, "对焦非自动%s", separator); } 
+    if (warn_code & 16 && warn_mf == 2) { STR_APPEND(msg, "对焦非手动%s", separator); } 
 
     return msg;
 }

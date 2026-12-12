@@ -30,23 +30,33 @@ uint32_t dyn_fonts = 0;
 /* ------------------------------------------------------------------
  * CJK (Chinese/Japanese/Korean) glyph font, loaded from ML/FONTS/CJK.RBF
  *
- * The stock RBF fonts only cover single byte charsets.  All menu and
- * UI strings are UTF-8; codepoints >= 0x2000 that are not covered by
- * the active RBF font are looked up in this shared glyph table and
- * drawn on top of the current fontspec (colors from fontspec, size
- * fixed by the font file, typically 16px).
+ * The stock RBF fonts only cover single byte charsets (0x20..0x9F, the
+ * upper part being ML's own symbols, see SYM_* in bmp.h).  Menu and UI
+ * strings are UTF-8; a character is rendered as follows:
+ *
+ *   - ASCII and the single-byte symbols 0x7F..0x9F: through the stock RBF
+ *     path, unchanged (a high byte is a UTF-8 lead byte only when the
+ *     continuation bytes actually follow);
+ *   - a Unicode character with an ML symbol equivalent (degree sign,
+ *     plus-minus, ...): that symbol glyph, native bitmap and width;
+ *   - a codepoint present in the CJK font: drawn from the CJK glyph table,
+ *     scaled to the active font height (colors, background and shadow
+ *     taken from the fontspec);
+ *   - anything else: '?'.
  *
  * File layout ("CJK1", little endian):
  *   u32 magic 'C','J','K','1' packed LE = 0x314B4A43
- *   u16 height          glyph height in pixels (e.g. 16)
- *   u16 wbytes          bytes per glyph row (e.g. 2 => 16px wide)
+ *   u16 height          native glyph height in pixels (e.g. 24)
+ *   u16 wbytes          bytes per glyph row (e.g. 3 => 24px wide)
  *   u32 count           number of glyphs
  *   u32 index_off       file offset of index table (count * u16 codepoints, ascending)
  *   u32 glyphs_off      file offset of glyph bitmaps (count * height * wbytes bytes)
  *   index table and glyph data follow; pixel bit order: LSB first
  * ------------------------------------------------------------------ */
 #define CJK_MAGIC       0x314B4A43
-#define CJK_CODEPOINT_MIN 0x2000   /* below this, base RBF fonts are used */
+#define RBF_SYMBOL_MAX  0x9F       /* stock RBF fonts end here (ML symbols live in 0x7F..0x9F) */
+#define CJK_MAX_TARGET  64         /* largest font height (and width) we scale to */
+#define CJK_ROW_BYTES   (CJK_MAX_TARGET / 8)
 
 typedef struct __attribute__((packed))
 {
@@ -104,7 +114,7 @@ static void cjk_font_load(void)
             break;
 
         if (   h.magic != CJK_MAGIC
-            || h.height == 0 || h.height > 64
+            || h.height == 0 || h.height > CJK_MAX_TARGET
             || h.wbytes == 0 || h.wbytes > 8
             || h.count == 0
             || (uint64_t)h.index_off + (uint64_t)h.count * 2 > size
@@ -158,8 +168,8 @@ static void cjk_font_load(void)
 /* binary search; returns glyph index or -1 */
 static int cjk_glyph_lookup(int cp)
 {
-    if (!cjk_font.index || cp < CJK_CODEPOINT_MIN || cp > 0xFFFF)
-        return -1;
+    if (!cjk_font.index || cp <= RBF_SYMBOL_MAX || cp > 0xFFFF)
+        return -1;                        /* single-byte symbols always use the base font */
 
     int lo = 0;
     int hi = (int)cjk_font.hdr.count - 1;
@@ -174,32 +184,147 @@ static int cjk_glyph_lookup(int cp)
     return -1;
 }
 
+/* Unicode characters that have an equivalent glyph in the ML symbol range
+ * (the SYM_* macros in bmp.h are one-byte strings).  The RBF fonts end at
+ * 0x9F, so a UTF-8 degree sign would otherwise land on an empty slot and
+ * vanish.  The glyph is taken straight from the macro, so it cannot drift
+ * from bmp.h.  Note char is signed on some hosts: mask it. */
+static int unicode_to_rbf_symbol(int cp)
+{
+    switch (cp)
+    {
+        case 0x00B0:    return (unsigned char) SYM_DEGREE[0];     /* degree sign      */
+        case 0x00B5:    return (unsigned char) SYM_MICRO[0];      /* micro sign       */
+        case 0x00B1:    return (unsigned char) SYM_PLUSMINUS[0];  /* plus-minus       */
+        case 0x00D7:    return (unsigned char) SYM_TIMES[0];      /* multiplication x */
+        case 0x2026:    return (unsigned char) SYM_DOTS[0];       /* ellipsis         */
+        case 0x221E:    return (unsigned char) SYM_INFTY[0];      /* infinity         */
+        case 0x26A0:    return (unsigned char) SYM_WARNING[0];    /* warning sign     */
+    }
+    return 0;
+}
+
+/* Resolve a decoded codepoint to something that can actually be drawn.
+ * Priority:
+ *   1. ASCII and ML's single-byte symbols (0x7F..0x9F): base font, as is;
+ *   2. Unicode characters with an ML symbol equivalent: that symbol glyph
+ *      (native bitmap, correct width for the active font);
+ *   3. a glyph from the CJK font, if it has one (hanzi, CJK punctuation,
+ *      and a few others such as the middle dot);
+ *   4. otherwise a single-byte code for the base font, or '?' if unknown.
+ * Sets *is_cjk when the return value is a glyph index for the CJK font
+ * (index 0 included, so test *is_cjk before looking at the value);
+ * otherwise the return value is a character code for the base RBF font
+ * (0 = nothing to draw, i.e. a string cut in the middle of a character). */
+static int FAST rbf_resolve(int cp, int* is_cjk)
+{
+    *is_cjk = 0;
+    if (cp <= 0)
+        return 0;
+    if (cp <= RBF_SYMBOL_MAX)
+        return cp;
+
+    int sym = unicode_to_rbf_symbol(cp);
+    if (sym)
+        return sym;
+
+    int idx = cjk_glyph_lookup(cp);
+    if (idx >= 0)
+    {
+        *is_cjk = 1;
+        return idx;
+    }
+
+    return (cp <= 0xFF) ? cp : '?';
+}
+
 /* CJK advance follows the base font height (square em), so Chinese text
  * is optically the same size as the surrounding Latin glyphs */
 static int cjk_char_width(const font * base)
 {
-    return base->hdr.height;
+    int th = base->hdr.height;                   /* same clamp as the draw routine */
+    return (th > CJK_MAX_TARGET) ? CJK_MAX_TARGET : (th > 0 ? th : 0);
+}
+
+/* scale one native row (sy) of glyph g into a target-width bitmap;
+ * rows outside the glyph (above, below, and the one past the last row that
+ * the rolling window asks for at the bottom edge) come out empty */
+static void FAST cjk_scale_row(const uint8_t* g, int sy, int sh, int swb,
+                               const uint8_t* colmap, int tw, uint8_t* bits)
+{
+    memset(bits, 0, CJK_ROW_BYTES);
+    if (sy < 0 || sy >= sh)
+        return;                          /* outside the glyph: empty row */
+
+    const uint8_t* srow = g + (uint32_t)sy * swb;
+    for (int dx = 0; dx < tw; ++dx)
+    {
+        const int sx = colmap[dx];
+        if (srow[sx >> 3] & (1 << (sx & 7)))
+        {
+            bits[dx >> 3] |= 1 << (dx & 7);
+        }
+    }
 }
 
 /* draw one glyph, nearest-neighbour scaled from the native cell to the
- * base font's height; returns advance in px */
+ * base font's height; returns advance in px.
+ *
+ * Without SHADOW_MASK this matches the stock font_draw_char: the cell is
+ * filled with the background color (unless NO_BG_ERASE) and the glyph is
+ * drawn on top.  With SHADOW_MASK it matches font_draw_char_shadow:
+ * nothing is filled, the glyph is drawn in fg and every empty pixel next
+ * to it (8-neighbourhood) gets the shadow color. */
 static int FAST cjk_draw_glyph(int idx, int x, int y, int fontspec, const font * base)
 {
-    const int sh = cjk_font.hdr.height;            /* native cell height */
-    const int swb = cjk_font.hdr.wbytes;           /* native bytes per row */
-    const int sw  = swb * 8;                       /* native cell width */
-    const int th  = base->hdr.height;              /* target height */
-    const int tw  = th;                            /* square em */
+    const int sh  = cjk_font.hdr.height;         /* native cell height */
+    const int swb = cjk_font.hdr.wbytes;         /* native bytes per row */
+    const int sw  = swb * 8;                     /* native cell width */
+    const int tw = cjk_char_width(base);         /* target size = square em (clamped) */
+    if (tw <= 0)
+        return 0;
+    const int th = tw;                           /* target height */
+    const int shadow = (fontspec & SHADOW_MASK) ? 1 : 0;
+    /* squeeze: skip the first column, like the stock font (non-shadow only) */
+    const int x0 = (!shadow && (fontspec & FONT_CONDENSED)) ? 1 : 0;
     const uint8_t* g = cjk_font.glyphs + (uint32_t)idx * sh * swb;
 
     int fg = FG_COLOR(fontspec);
     int bg = BG_COLOR(fontspec);
     uint8_t * bmp = bmp_vram();
 
-    if (bg != NO_BG_ERASE)
+    /* stay inside the VRAM layer (hard limits, see bmp.h): a glyph that starts
+     * near the right edge must not wrap into the next scanline.  Rows are
+     * clipped below, like in the stock font code. */
+    const int dxa = MAX(0, BMP_W_MINUS + 1 - x);     /* first drawable column */
+    const int dxb = MIN(tw, BMP_W_PLUS - x);         /* one past the last */
+    const int dx0 = MAX(x0, dxa);                    /* first column of the glyph itself */
+    const int dx1 = dxb;
+
+    if (!shadow && bg != NO_BG_ERASE && dxb > dxa)
     {
-        bmp_fill(bg, x, y, tw, th);
+        /* the whole cell is erased, even when condensed (as in the stock font) */
+        const int dy0 = MAX(0, BMP_H_MINUS + 1 - y);
+        const int dy1 = MIN(th, BMP_H_PLUS - y);
+        if (dy1 > dy0)
+        {
+            bmp_fill(bg, x + dxa, y + dy0, dxb - dxa, dy1 - dy0);
+        }
     }
+
+    /* source column for every target column (tw divisions instead of tw*th) */
+    uint8_t colmap[CJK_MAX_TARGET];
+    for (int dx = 0; dx < tw; ++dx)
+    {
+        colmap[dx] = dx * sw / tw;
+    }
+
+    /* rolling window of three scaled rows: rowp[0] = dy-1, rowp[1] = dy, rowp[2] = dy+1 */
+    uint8_t rows[3][CJK_ROW_BYTES];
+    uint8_t* rowp[3] = { rows[0], rows[1], rows[2] };
+    cjk_scale_row(g, -1, sh, swb, colmap, tw, rowp[0]);
+    cjk_scale_row(g, 0,  sh, swb, colmap, tw, rowp[1]);
+    cjk_scale_row(g, sh / th, sh, swb, colmap, tw, rowp[2]);
 
     for (int dy = 0; dy < th; ++dy)
     {
@@ -207,59 +332,119 @@ static int FAST cjk_draw_glyph(int idx, int x, int y, int fontspec, const font *
         {
             break;
         }
-        const uint8_t* srow = g + (uint32_t)(dy * sh / th) * swb;
-        for (int dx = 0; dx < tw; ++dx)
+
+        if (dx1 <= dx0)
+            continue;                      /* entirely outside the layer */
+
+        if (!shadow)
         {
-            const int sx = dx * sw / tw;
-            if (srow[sx >> 3] & (1 << (sx & 7)))
+            for (int dx = dx0; dx < dx1; ++dx)
             {
-                bmp_putpixel_fast(bmp, x+dx, y+dy, fg);
+                if (rowp[1][dx >> 3] & (1 << (dx & 7)))
+                {
+                    bmp_putpixel_fast(bmp, x+dx, y+dy, fg);
+                }
             }
         }
+        else
+        {
+            for (int dx = dx0; dx < dx1; ++dx)
+            {
+                if (rowp[1][dx >> 3] & (1 << (dx & 7)))
+                {
+                    bmp_putpixel_fast(bmp, x+dx, y+dy, fg);
+                    continue;
+                }
+
+                /* outline: is any of the 8 neighbours part of the glyph? */
+                int near = 0;
+                for (int ey = -1; ey <= 1 && !near; ++ey)
+                {
+                    for (int ex = -1; ex <= 1 && !near; ++ex)
+                    {
+                        const int xx = dx + ex;
+                        if (xx < 0 || xx >= tw)
+                            continue;
+                        if (rowp[1 + ey][xx >> 3] & (1 << (xx & 7)))
+                            near = 1;
+                    }
+                }
+                if (near)
+                {
+                    bmp_putpixel_fast(bmp, x+dx, y+dy, bg);
+                }
+            }
+        }
+
+        /* next row: drop the oldest, scale the one below the new middle row */
+        uint8_t* oldest = rowp[0];
+        rowp[0] = rowp[1];
+        rowp[1] = rowp[2];
+        rowp[2] = oldest;
+        cjk_scale_row(g, (dy + 2) * sh / th, sh, swb, colmap, tw, rowp[2]);
     }
 
     ml_refresh_display_needed = 1;
     return tw;
 }
 
-/* Decode the next UTF-8 codepoint from *sp, advancing the pointer.
- * Invalid sequences decode as '?' but always consume at least the lead
- * byte, so callers walking a string always make progress. */
+/* Decode the next character from *sp, advancing the pointer.
+ *
+ * The RBF fonts keep ML's symbols (ISO, f/, 1/, m, degree...) in the
+ * single-byte range 0x80..0xFF, so a high byte is only treated as a UTF-8
+ * lead byte when the required continuation bytes actually follow.  A lone
+ * high byte is one of those symbols and is returned as is.
+ *
+ * Returns 0 for a multi-byte sequence cut short by the string terminator
+ * (nothing to draw), '?' for a malformed one, otherwise the codepoint.
+ * Always consumes at least one byte, so callers always make progress. */
 static int utf8_next(const char** sp)
 {
     const unsigned char* s = (const unsigned char*)*sp;
-    const unsigned char* s0 = s;
     unsigned char c = *s++;
+
     if (c < 0x80)
     {
         *sp = (const char*)s;
         return c;
     }
 
-    int cp;
-    int extra;
-    if ((c & 0xE0) == 0xC0)      { cp = c & 0x1F; extra = 1; }
-    else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extra = 2; }
-    else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extra = 3; }
-    else
+    int extra = 0;
+    int cp = 0;
+    if      ((c & 0xE0) == 0xC0) { extra = 1; cp = c & 0x1F; }
+    else if ((c & 0xF0) == 0xE0) { extra = 2; cp = c & 0x0F; }
+    else if ((c & 0xF8) == 0xF0) { extra = 3; cp = c & 0x07; }
+
+    if (!extra)
     {
-        *sp = (const char*)s;        /* bad lead byte: consume it */
-        return '?';
+        /* not a UTF-8 lead byte at all (e.g. 0x80..0xBF): a single-byte symbol */
+        *sp = (const char*)s;
+        return c;
+    }
+
+    int n = 0;
+    while (n < extra && (s[n] & 0xC0) == 0x80)
+        n++;
+
+    if (n < extra)
+    {
+        if (n == 0)
+        {
+            /* not a UTF-8 lead byte here: a single-byte symbol from the base font */
+            *sp = (const char*)s;
+            return c;
+        }
+        /* continuation bytes then something else */
+        *sp = (const char*)(s + n);
+        return (s[n] == 0) ? 0 : '?';
     }
 
     for (int i = 0; i < extra; i++)
     {
-        unsigned char cc = *s;
-        if ((cc & 0xC0) != 0x80)
-        {
-            *sp = (const char*)(s0 + 1);  /* bad sequence: consume lead only */
-            return '?';
-        }
-        cp = (cp << 6) | (cc & 0x3F);
-        s++;
+        cp = (cp << 6) | (s[i] & 0x3F);
     }
 
-    *sp = (const char*)s;
+    *sp = (const char*)(s + extra);
     return cp;
 }
 
@@ -464,13 +649,16 @@ static inline int rbf_font_height(font *rbf_font) {
     return rbf_font->hdr.height;
 }
 //-------------------------------------------------------------------
-/* ch is a Unicode codepoint (from utf8_next); ASCII/Latin-1 go through
- * the stock width table, CJK codepoints fall back to the shared CJK font */
+/* ch is a decoded codepoint (from utf8_next); single-byte characters and
+ * symbols go through the stock width table, CJK glyphs use the square em */
 static inline int rbf_char_width(font *rbf_font, int ch) {
-    if (ch >= CJK_CODEPOINT_MIN && cjk_glyph_lookup(ch) >= 0)
+    int cjk = 0;
+    const int v = rbf_resolve(ch, &cjk);
+    if (cjk)                   /* must be tested first: glyph index 0 is a valid glyph */
         return cjk_char_width(rbf_font);
-    if (ch < 0 || ch > 0xFF) ch = '?';
-    return rbf_font->wTable[ch];
+    if (v == 0)
+        return 0;
+    return rbf_font->wTable[v];
 }
 
 //-------------------------------------------------------------------
@@ -605,17 +793,13 @@ static void FAST font_draw_char_shadow(font *rbf_font, int x, int y, char *cdata
 
 //-------------------------------------------------------------------
 static int FAST rbf_draw_char(font *rbf_font, int x, int y, int ch, int fontspec) {
-    // CJK codepoints: draw from the shared CJK glyph font
-    if (ch >= CJK_CODEPOINT_MIN)
-    {
-        int idx = cjk_glyph_lookup(ch);
-        if (idx >= 0)
-            return cjk_draw_glyph(idx, x, y, fontspec, rbf_font);
-        ch = '?';
-    }
-
-    // anything outside the single byte range of the stock fonts -> '?'
-    if (ch < 0 || ch > 0xFF) ch = '?';
+    int cjk = 0;
+    const int v = rbf_resolve(ch, &cjk);
+    if (cjk)                   /* must be tested first: glyph index 0 is a valid glyph */
+        return cjk_draw_glyph(v, x, y, fontspec, rbf_font);
+    if (v == 0)
+        return 0;              /* string cut inside a multi-byte character: nothing to draw */
+    ch = v;                    /* character code for the base font */
 
     // Get char data pointer
     char* cdata = rbf_font_char(rbf_font, ch);
@@ -906,19 +1090,19 @@ static int bfnt_load_from_card()
 }
 #endif
 
-    /* must be called before menu_init, otherwise it can't measure strings */
-    void _load_fonts()
-    {
-        /* tolerate multiple calls, but only run the first */
-        static int fonts_loaded = 0;
-        if (fonts_loaded)
-            return;
-        fonts_loaded = 1;
+/* must be called before menu_init, otherwise it can't measure strings */
+void _load_fonts()
+{
+    /* tolerate multiple calls, but only run the first */
+    static int fonts_loaded = 0;
+    if (fonts_loaded)
+        return;
+    fonts_loaded = 1;
 
-        /* shared CJK glyph font (optional; absent => CJK shows as '?') */
-        cjk_font_load();
+    /* shared CJK glyph font (optional; absent => CJK shows as '?') */
+    cjk_font_load();
 
-        int bfnt_status = -1;
+    int bfnt_status = -1;
 
     #ifdef CONFIG_NO_BFNT
     //Try to load BFNT from card on newer generations

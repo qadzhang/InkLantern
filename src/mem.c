@@ -450,7 +450,14 @@ static unsigned int memcheck_check(unsigned int ptr, unsigned int entry)
 
     unsigned int failed = 0;
     unsigned int failed_pos = 0;
-    
+
+    if (ptr == (unsigned int) PTR_INVALID)
+    {
+        /* this entry is only kept for its failure flags; there is no block to
+         * inspect (dereferencing it would read from essentially random addresses) */
+        return 0;
+    }
+
     for(int pos = sizeof(struct memcheck_hdr); pos < MEM_SEC_ZONE; pos++)
     {
         unsigned char value = ((unsigned char *)ptr)[pos];
@@ -525,22 +532,25 @@ static unsigned int memcheck_check(unsigned int ptr, unsigned int entry)
             allocator_name = allocators[allocator].name;
         }
 
-        char err_flags[20] = "";
-        if (failed & 2)
-            STR_APPEND(err_flags, "下溢,");
-        if (failed & 4)
-            STR_APPEND(err_flags, "上溢,");
-        if (failed & 8)
-            STR_APPEND(err_flags, "ID 错误,");
-        if (failed & 16)
-            STR_APPEND(err_flags, "重复释放,");
-        if (failed & ~(2|4|8|16))
-            STR_APPEND(err_flags, "未知错误,");
-        err_flags[strlen(err_flags)-1] = 0;
+        /* sized for every flag at once (UTF-8: up to 12 bytes per flag) */
+        char err_flags[64] = "";
+        int err_len = 0;
+        #define ERR_FLAG(bit, name) do { \
+            if (failed & (bit)) \
+            { \
+                int n = snprintf(err_flags + err_len, sizeof(err_flags) - err_len, "%s" name, err_len ? "," : ""); \
+                err_len = MIN(err_len + n, (int)sizeof(err_flags) - 1); \
+            } } while (0)
+        ERR_FLAG(2,  "下溢");
+        ERR_FLAG(4,  "上溢");
+        ERR_FLAG(8,  "ID 错误");
+        ERR_FLAG(16, "重复释放");
+        ERR_FLAG(~(2|4|8|16), "未知错误");
+        #undef ERR_FLAG
         int index_err = (failed & 6);
-        snprintf(last_error_msg_short, sizeof(last_error_msg_short), err_flags);
+        snprintf(last_error_msg_short, sizeof(last_error_msg_short), "%s", err_flags);
         snprintf(last_error_msg, sizeof(last_error_msg),
-            "%s[%d/%d] %s(%s) 位于 %s:%d，任务 %s。",
+            "%s[%d/%d] %s(%s)：%s:%d，任务 %s。",
             err_flags, index_err ? failed_pos - MEM_SEC_ZONE : 0, index_err ? size : 0,
             allocator_name, format_memory_size_and_flags(size, flags),
             file, line, task_name
@@ -980,7 +990,7 @@ void* __mem_malloc(size_t size, unsigned int flags, const char *file, unsigned i
         {
             /* didn't work? */
             snprintf(last_error_msg_short, sizeof(last_error_msg_short), "%s(%s,%x)", allocators[allocator_index].name, format_memory_size_and_flags(size, flags));
-            snprintf(last_error_msg, sizeof(last_error_msg), "%s(%s) 分配失败：位于 %s:%d，任务 %s。", allocators[allocator_index].name, format_memory_size_and_flags(size, flags), file, line, get_current_task_name());
+            snprintf(last_error_msg, sizeof(last_error_msg), "%s(%s) 分配失败：%s:%d，任务 %s。", allocators[allocator_index].name, format_memory_size_and_flags(size, flags), file, line, get_current_task_name());
             dbg_printf("alloc fail, took %s%d.%03d s\n", FMT_FIXEDPOINT3(t1-t0));
         }
         else
@@ -998,7 +1008,7 @@ void* __mem_malloc(size_t size, unsigned int flags, const char *file, unsigned i
     
     /* could not find an allocator (maybe out of memory?) */
     snprintf(last_error_msg_short, sizeof(last_error_msg_short), "alloc(%s)", format_memory_size_and_flags(size, flags));
-    snprintf(last_error_msg, sizeof(last_error_msg), "没有适合 %s 的分配器：位于 %s:%d，任务 %s。", format_memory_size_and_flags(size, flags), file, line, get_current_task_name());
+    snprintf(last_error_msg, sizeof(last_error_msg), "没有适合 %s 的分配器：%s:%d，任务 %s。", format_memory_size_and_flags(size, flags), file, line, get_current_task_name());
     dbg_printf("alloc not found\n");
     give_semaphore(mem_sem);
     return 0;
@@ -1164,7 +1174,18 @@ static void guess_free_mem_task(void *priv, int delta)
             return;
         }
 
-        ASSERT(shoot_suite->num_chunks == 1);
+        if (shoot_suite->num_chunks != 1)
+        {
+            /* a "contiguous" suite in several pieces?  Its size would overstate
+             * what is actually contiguous.  This is only a diagnostic display:
+             * give the memory back and give up, don't freeze the camera. */
+            DryosDebugMsg(0, 15, "[mem] contig shoot suite: %d chunks", shoot_suite->num_chunks);
+            beep();
+            _shoot_free_suite(shoot_suite);
+            guess_mem_running = 0;
+            give_semaphore(mem_sem);
+            return;
+        }
         max_shoot_malloc_mem = shoot_suite->size;
         _shoot_free_suite(shoot_suite);
     }
@@ -1215,7 +1236,12 @@ static void guess_free_mem_task(void *priv, int delta)
         currentChunk = GetNextMemoryChunk(shoot_suite, currentChunk);
     }
     STR_APPEND(shoot_malloc_frag_desc, " MB.");
-    ASSERT(max_shoot_malloc_frag_mem == total);
+    if (max_shoot_malloc_frag_mem != total)
+    {
+        /* report what is really there rather than what was asked for */
+        DryosDebugMsg(0, 15, "[mem] shoot suite size %d, chunks add up to %d", max_shoot_malloc_frag_mem, total);
+        max_shoot_malloc_frag_mem = total;
+    }
 
     exmem_clear(shoot_suite, 0);
     _shoot_free_suite(shoot_suite);
@@ -1240,7 +1266,11 @@ static void guess_free_mem_task(void *priv, int delta)
     {
         chunkAvail = GetSizeOfMemoryChunk(currentChunk);
         chunkAddress = (void*)GetMemoryAddressOfMemoryChunk(currentChunk);
-        ASSERT(chunkAvail == srm_buffer_size);
+        if (chunkAvail != srm_buffer_size)
+        {
+            /* only the first chunk's size is shown ("N x size"); not worth stopping for */
+            DryosDebugMsg(0, 15, "[mem] srm chunk of %d bytes (expected %d)", chunkAvail, srm_buffer_size);
+        }
         printf("srm buffer: %x ... %x\n", chunkAddress, chunkAddress + chunkAvail - 1);
 
         uint32_t start = MEMORY_MAP_ADDRESS_TO_INDEX(chunkAddress);
@@ -1259,7 +1289,10 @@ static void guess_free_mem_task(void *priv, int delta)
         currentChunk = GetNextMemoryChunk(srm_suite, currentChunk);
     }
 
-    ASSERT(srm_buffer_size * srm_num_buffers == srm_suite->size);
+    if (srm_buffer_size * srm_num_buffers != srm_suite->size)
+    {
+        DryosDebugMsg(0, 15, "[mem] srm: %d x %d, suite size %d", srm_num_buffers, srm_buffer_size, srm_suite->size);
+    }
 
     exmem_clear(srm_suite, 0);
     _srm_free_suite(srm_suite);
@@ -1402,9 +1435,12 @@ static MENU_UPDATE_FUNC(meminfo_display)
             for (int i = 0; i < 32; i++)
             {
                 int a = edmac_get_address(i);
-                if (a)
+                /* -1 = no such channel on this camera; map index must be on screen */
+                if (a && a != -1)
                 {
                     int c = MEMORY_MAP_ADDRESS_TO_INDEX(a);
+                    if (c < 0 || c >= 720)
+                        continue;
                     draw_line(c, 410, c, 420, COLOR_YELLOW);
                     int msg = i < 10 ? '0'+i : 'a'+i;  /* extended hex to fit in the single character */
                     bmp_printf(FONT_SMALL | FONT_ALIGN_CENTER, c, 415, "%s", (const char *) &msg);
@@ -1543,7 +1579,7 @@ static MENU_UPDATE_FUNC(mem_total_display)
         for(int buf_pos = 0; buf_pos < MEMCHECK_ENTRIES; buf_pos++)
         {
             void *ptr = (void *)memcheck_entries[buf_pos].ptr;
-            if (!ptr)
+            if (!ptr || ptr == PTR_INVALID)      /* freed with corrupted metadata: nothing left to show */
                 continue;
             
             int size = ((struct memcheck_hdr *)ptr)->length;

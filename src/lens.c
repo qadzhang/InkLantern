@@ -1238,7 +1238,7 @@ mvr_create_logfile(
         if (!mvr_logfile)
         {
             bmp_printf( FONT_MED, 0, 40,
-                "Unable to create movie log! fd=%x\n%s",
+                "无法创建视频日志！fd=%x\n%s",
                 (unsigned) mvr_logfile,
                 name
             );

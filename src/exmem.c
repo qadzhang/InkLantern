@@ -166,6 +166,10 @@ unsigned int exmem_clear(struct memSuite *hSuite, char fill)
 static struct memSuite *shoot_malloc_suite_int(size_t size)
 {
     alloc_msg_t *suite_info = _malloc(sizeof(alloc_msg_t));
+    if (!suite_info)
+    {
+        return NULL;         /* out of malloc memory: report failure like any other */
+    }
     
     suite_info->ret = NULL;
     suite_info->timed_out = 0;
@@ -184,8 +188,19 @@ static struct memSuite *shoot_malloc_suite_int(size_t size)
     
     struct memSuite *hSuite = suite_info->ret;
     _free(suite_info);
-    
-    ASSERT((int)size <= hSuite->size);
+
+    if (!hSuite)
+    {
+        /* the allocator answered with no suite (request turned down) */
+        return NULL;
+    }
+    if ((int)size > (int)hSuite->size)
+    {
+        /* smaller than asked for: the caller would overrun it; hand it back */
+        printf("[shoot] got %d bytes, asked %d\n", (int)hSuite->size, (int)size);
+        _shoot_free_suite(hSuite);           /* goes through the usual callback handshake */
+        return NULL;
+    }
     
     return hSuite;
 }
@@ -327,6 +342,10 @@ struct memSuite * _shoot_malloc_suite_contig(size_t size)
     //qprintf("_shoot_malloc_suite_contig(trying %x)\n", size);
 
     alloc_msg_t *suite_info = _malloc(sizeof(alloc_msg_t));
+    if (!suite_info)
+    {
+        return NULL;
+    }
     
     suite_info->ret = NULL;
     suite_info->timed_out = 0;
@@ -344,8 +363,17 @@ struct memSuite * _shoot_malloc_suite_contig(size_t size)
     
     struct memSuite * hSuite = suite_info->ret;
     _free(suite_info);
-    
-    ASSERT((int)size <= hSuite->size);
+
+    if (!hSuite)
+    {
+        return NULL;
+    }
+    if ((int)size > (int)hSuite->size)
+    {
+        printf("[shoot] contig: got %d bytes, asked %d\n", (int)hSuite->size, (int)size);
+        _shoot_free_suite(hSuite);           /* goes through the usual callback handshake */
+        return NULL;
+    }
     return hSuite;
 }
 
@@ -458,6 +486,13 @@ static GUARDED_BY(mem_sem) struct
 /* used to know when allocation was done */
 static struct semaphore *srm_alloc_sem = 0;
 
+/* set by the callback when the camera hands out a buffer whose size differs
+ * from the hardcoded SRM_BUFFER_SIZE; the caller then gives the buffers back */
+static GUARDED_BY(mem_sem) int srm_size_mismatch = 0;
+
+/* SRM is unusable on this camera (buffer size mismatch): stop trying */
+static GUARDED_BY(mem_sem) int srm_disabled = 0;
+
 /* called from RscMgr task */
 static REQUIRES(RscMgr)
 void srm_malloc_cbr(void** dst_ptr, void* raw_buffer, uint32_t raw_buffer_size)
@@ -466,7 +501,14 @@ void srm_malloc_cbr(void** dst_ptr, void* raw_buffer, uint32_t raw_buffer_size)
 
     /* we can't tell how much to allocate; the allocator tells us */
     /* the value is hardcoded in consts.h, for speed (probing is very slow) */
-    ASSERT(SRM_BUFFER_SIZE == raw_buffer_size);
+    /* Everything below assumes that constant, so a different size means the
+     * buffer must not be used.  Don't assert here: this runs in Canon's RscMgr
+     * task, where a failed assertion freezes the camera until the battery is
+     * pulled; let the caller release the buffers instead. */
+    if (raw_buffer && raw_buffer_size != SRM_BUFFER_SIZE)
+    {
+        srm_size_mismatch = 1;
+    }
     
     /* return the newly allocated buffer in the output variable */
     *dst_ptr = raw_buffer;
@@ -495,9 +537,9 @@ void srm_alloc_internal()
 {
     printf("[SRM] alloc all buffers\n");
 
-    if (srm_allocated || lens_info.job_state)
+    if (srm_disabled || srm_allocated || lens_info.job_state)
     {
-        /* already allocated, or picture taking in progress */
+        /* not usable here, already allocated, or picture taking in progress */
         return;
     }
 
@@ -508,6 +550,7 @@ void srm_alloc_internal()
     {
         /* did you manage to press the shutter meanwhile? */
         /* you should go to a race contest :) */
+        srm_shutter_unlock();
         return;
     }
 
@@ -515,11 +558,32 @@ void srm_alloc_internal()
     memset(srm_buffers, 0, sizeof(srm_buffers));
 
     /* try to allocate as many buffers as we can */
+    srm_size_mismatch = 0;
     for (int i = 0; i < COUNT(srm_buffers); i++)
     {
         /* allocate a large contiguous buffer, normally used for RAW photo capture */
         SRM_AllocateMemoryResourceFor1stJob(srm_malloc_cbr, &srm_buffers[i].buffer);
         int err = take_semaphore_nc(srm_alloc_sem, 100);
+
+        if (srm_size_mismatch)
+        {
+            /* the buffers on this camera are not SRM_BUFFER_SIZE bytes: they can't be
+             * used (that constant is assumed everywhere), so hand them all back and
+             * leave SRM alone for the rest of the session */
+            printf("[SRM] buffer size is not %d, disabling SRM\n", SRM_BUFFER_SIZE);
+            for (int j = 0; j <= i; j++)
+            {
+                if (srm_buffers[j].buffer)
+                {
+                    SRM_FreeMemoryResourceFor1stJob(srm_buffers[j].buffer, 0, 0);
+                    srm_buffers[j].buffer = 0;
+                }
+            }
+            srm_size_mismatch = 0;
+            srm_shutter_unlock();
+            srm_disabled = 1;
+            return;
+        }
 
         if (err)
         {
@@ -532,7 +596,11 @@ void srm_alloc_internal()
 
             /* free the first buffer to avoid the BUSY screen and its side effects */
             /* fixme: how to allocate the entire SRM memory without this issue? */
-            SRM_FreeMemoryResourceFor1stJob(srm_buffers[0].buffer, 0, 0);
+            /* (nothing to free if the very first request already timed out) */
+            if (srm_buffers[0].buffer)
+            {
+                SRM_FreeMemoryResourceFor1stJob(srm_buffers[0].buffer, 0, 0);
+            }
 
             if (shoot_full_suite)
             {
@@ -556,7 +624,24 @@ void srm_alloc_internal()
         printf("[SRM] buffer %x\n", srm_buffers[i].buffer);
     }
 
-    srm_allocated = 1;
+    /* anything left to hand out?  If not, start from a clean slate next time
+     * (the shutter is already unlocked in the timeout path above) */
+    int usable = 0;
+    for (int i = 0; i < COUNT(srm_buffers); i++)
+    {
+        if (srm_buffers[i].buffer)
+            usable = 1;
+    }
+
+    if (usable)
+    {
+        srm_allocated = 1;
+    }
+    else
+    {
+        srm_allocated = 0;
+        srm_shutter_unlock();
+    }
 }
 
 static REQUIRES(mem_sem)
@@ -743,6 +828,11 @@ void _srm_free(void* ptr)
 REQUIRES(mem_sem)
 int _srm_get_max_region()
 {
+    if (srm_disabled)
+    {
+        return 0;
+    }
+
     if (!srm_allocated)
     {
         /* assume we have at least one buffer */
@@ -763,6 +853,11 @@ int _srm_get_max_region()
 REQUIRES(mem_sem)
 int _srm_get_free_space()
 {
+    if (srm_disabled)
+    {
+        return 0;
+    }
+
     if (!srm_allocated)
     {
         /* assume we have at least one buffer */

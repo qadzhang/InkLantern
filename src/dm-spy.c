@@ -70,13 +70,13 @@ void debug_intercept()
         #else
         cache_fake((uint32_t)&DryosDebugMsg, B_INSTR((uint32_t)&DryosDebugMsg, my_DebugMsg), TYPE_ICACHE);
         #endif
-        NotifyBox(2000, "Now logging... ALL DebugMsg's :)", len);
+        NotifyBox(2000, "开始记录…全部调试信息 :)", len);
     }
     else // subsequent call, save log to file
     {
         buf[len] = 0;
         save_mem_to_file(buf, len, "dm.log");
-        NotifyBox(2000, "Saved %d bytes.", len);
+        NotifyBox(2000, "已保存 %d 字节。", len);
         len = 0;
     }
     beep();

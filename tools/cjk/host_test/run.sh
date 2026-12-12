@@ -15,7 +15,7 @@ python3 - <<'EOF'
 import sys, os
 sys.path.insert(0, os.path.abspath('.'))
 import gen_cjk_font as g
-cps = {ord(c) for c in "中文测试菜单项声光图表"} | {ord(c) for c in g.ALWAYS_INCLUDE}
+cps = {ord(c) for c in "中文测试菜单项声光图表永秒"} | {ord(c) for c in g.ALWAYS_INCLUDE}
 blob, sorted_cps = g.build_font(cps)
 with open(os.path.join(os.environ['WORK'], 'cjk_test.rbf'), 'wb') as f:
     f.write(blob)

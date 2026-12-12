@@ -407,22 +407,22 @@ function test_menu()
 
         assert(menu.select("Movie", "帧率覆盖"))
         assert(menu.set("Movie", "帧率覆盖", "OFF"))            -- "OFF" and "ON" are boolean matches for zero/nonzero internal state
-        assert(menu.get("Movie", "帧率覆盖") == "OFF")
-        assert(menu.set("帧率覆盖", "目标帧率", "23.976"))   -- this menu entry will print "23.976 (from 25)" or something like that
-        assert(menu.get("帧率覆盖", "目标帧率"):sub(1,13) == "23.976 (from ")
-        assert(menu.set("帧率覆盖", "目标帧率", "5"))        -- this menu entry will print "5 (from 30)" or something like that
-        assert(menu.get("帧率覆盖", "目标帧率"):sub(1,8) == "5 (from ")
-        assert(menu.set("帧率覆盖", "目标帧率", "10"))       -- this menu entry will print "10 (from 25)" or something like that
-        assert(menu.get("帧率覆盖", "目标帧率"):sub(1,9) == "10 (from ")
-        assert(menu.set("帧率覆盖", "优化目标", "Exact FPS")) -- nothing fancy here, just request exact frame rate
-        assert(menu.get("帧率覆盖", "优化目标") == "Exact FPS")
+        assert(menu.get("Movie", "帧率覆盖") == "关")
+        assert(menu.set("帧率覆盖", "目标帧率", "23.976"))   -- 该条目显示为“23.976（默认 25）”之类
+        assert(menu.get("帧率覆盖", "目标帧率"):sub(1,16) == "23.976（默认 ")
+        assert(menu.set("帧率覆盖", "目标帧率", "5"))        -- 显示为“5（默认 30）”之类
+        assert(menu.get("帧率覆盖", "目标帧率"):sub(1,11) == "5（默认 ")
+        assert(menu.set("帧率覆盖", "目标帧率", "10"))       -- 显示为“10（默认 25）”之类
+        assert(menu.get("帧率覆盖", "目标帧率"):sub(1,12) == "10（默认 ")
+        assert(menu.set("帧率覆盖", "优化目标", "精确FPS")) -- nothing fancy here, just request exact frame rate
+        assert(menu.get("帧率覆盖", "优化目标") == "精确FPS")
         assert(menu.set("Movie", "帧率覆盖", "ON"))             -- enable FPS override
         assert(menu.get("Movie", "帧率覆盖") ~= "ON")           -- the menu entry will print something else
         sleep(2)                                                    -- switching the frame rate takes a while
         assert(menu.get("Movie", "帧率覆盖") == "10.000")       -- it should eventually settle to our requested value
         assert(menu.get("帧率覆盖", "实际帧率") == "10.000")  -- current FPS value can be read from here
         assert(menu.set("Movie", "帧率覆盖", "OFF"))            -- that was it
-        assert(menu.get("Movie", "帧率覆盖") == "OFF")          -- make sure it's turned off
+        assert(menu.get("Movie", "帧率覆盖") == "关")          -- make sure it's turned off
 
         -- LiveView test completed
         menu.close()
@@ -449,7 +449,7 @@ function test_menu()
     -- turning off should be straightforward
     assert(menu.set("Shoot", "高级包围", "OFF"))
     assert(menu.get("Shoot", "高级包围", 0) == 0)
-    assert(menu.get("Shoot", "高级包围") == "OFF")
+    assert(menu.get("Shoot", "高级包围") == "关")
     sleep(1)
 
     -- "ON" and "OFF" are interpreted as booleans,
@@ -458,11 +458,11 @@ function test_menu()
     assert(menu.get("Shoot", "高级包围") ~= "ON")
     assert(menu.get("Shoot", "高级包围") ~= "OFF")
     assert(menu.set("Shoot", "高级包围", "OFF"))
-    assert(menu.get("Shoot", "高级包围") == "OFF")
+    assert(menu.get("Shoot", "高级包围") == "关")
 
     assert(menu.set("Shoot", "间隔拍摄", 0))
     assert(menu.get("Shoot", "间隔拍摄", 0) == 0)
-    assert(menu.get("Shoot", "间隔拍摄") == "OFF")
+    assert(menu.get("Shoot", "间隔拍摄") == "关")
     sleep(1)
 
     -- move to Intervalometer menu
@@ -530,17 +530,17 @@ function test_menu()
     -- note: we have already modified "拍摄间隔"
     -- so at least this setting should appear there
     assert(menu.set("Shoot", "间隔拍摄", "ON")); sleep(1)
-    assert(menu.select("已修改", "间隔拍摄")); sleep(1)             -- we should find Intervalometer in the Modified menu
-    assert(menu.select("已修改", "拍摄间隔")); sleep(1)           -- same for "Take pic every" (smaller font)
-    assert(menu.select("已修改", "间隔拍摄")); sleep(1)             -- scroll back to intervalometer
+    assert(menu.select("Modified", "间隔拍摄")); sleep(1)             -- we should find Intervalometer in the Modified menu
+    assert(menu.select("Modified", "拍摄间隔")); sleep(1)           -- same for "Take pic every" (smaller font)
+    assert(menu.select("Modified", "间隔拍摄")); sleep(1)             -- scroll back to intervalometer
     assert(menu.set("Shoot", "间隔拍摄", "OFF")); sleep(1)            -- turn it off
-    assert(menu.select("已修改", "拍摄间隔") == false); sleep(1)  -- now "拍摄间隔" should disappear (submenus are only expanded when the main entry is on)
+    assert(menu.select("Modified", "拍摄间隔") == false); sleep(1)  -- now "拍摄间隔" should disappear (submenus are only expanded when the main entry is on)
     assert(menu.set("Shoot", "间隔拍摄", "ON")); sleep(1)             -- re-enable intervalometer
-    assert(menu.select("已修改", "拍摄间隔")); sleep(1)           -- now "拍摄间隔" should re-appear
+    assert(menu.select("Modified", "拍摄间隔")); sleep(1)           -- now "拍摄间隔" should re-appear
     assert(menu.set("间隔拍摄", "拍摄间隔", 10)); sleep(1)    -- set "拍摄间隔" back to default
-    assert(menu.select("已修改", "间隔拍摄")); sleep(1)             -- scroll back to intervalometer
+    assert(menu.select("Modified", "间隔拍摄")); sleep(1)             -- scroll back to intervalometer
     assert(menu.set("Shoot", "间隔拍摄", "OFF")); sleep(1)            -- turn it off
-    assert(menu.select("已修改", "拍摄间隔") == false); sleep(1)  -- now "拍摄间隔" should disappear
+    assert(menu.select("Modified", "拍摄间隔") == false); sleep(1)  -- now "拍摄间隔" should disappear
     assert(menu.select("Shoot", "间隔拍摄")); sleep(1)                -- move back to Shoot -> Intervalometer
     assert(menu.select("间隔拍摄", "拍摄间隔")); sleep(1)     -- set other intervalometer settings to default (just in case)
     assert(menu.select("间隔拍摄", "启动触发")); sleep(1)        -- the menu.select calls are just for visual effect
@@ -550,7 +550,7 @@ function test_menu()
     assert(menu.select("间隔拍摄", "结束条件")); sleep(0.5)
     assert(menu.set("间隔拍摄", "结束条件", "禁用")); sleep(0.5);
     assert(menu.select("Shoot", "间隔拍摄")); sleep(1)
-    assert(menu.select("已修改", "间隔拍摄") == false); sleep(1)    -- now Modified -> Intervalometer should disappear
+    assert(menu.select("Modified", "间隔拍摄") == false); sleep(1)    -- now Modified -> Intervalometer should disappear
 
     -- non-existent menus; should fail
     assert(menu.select("Dinosaur") == false)
@@ -1189,7 +1189,7 @@ function test_ml_overlays()
         if old_state[feature] ~= "OFF" then
             printf("- %s: %s -> OFF\n", feature, old_state[feature]);
             assert(menu.set("Overlay", feature, "OFF"))
-            assert(menu.get("Overlay", feature) == "OFF")
+            assert(menu.get("Overlay", feature) == "关")
             sleep(1)
         end
     end
@@ -1202,7 +1202,7 @@ function test_ml_overlays()
         printf(" (%s)\n", menu.get("Overlay", feature));
         sleep(2)
         assert(menu.set("Overlay", feature, "OFF"))
-        assert(menu.get("Overlay", feature) == "OFF")
+        assert(menu.get("Overlay", feature) == "关")
         sleep(1)
     end
     printf("Turning everything on:\n")

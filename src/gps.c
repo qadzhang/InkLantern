@@ -117,16 +117,16 @@ static MENU_UPDATE_FUNC(gps_powersave_tweak_update)
     switch (gps_state)
     {
         case GPS_OFF:
-            MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "GPS is turned off from Canon menu, nothing to do.");
+            MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "GPS 已在佳能菜单中关闭，无需处理。");
             break;
         case GPS_EXTERNAL:
-            MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "GPS set to external; this feature is only for the internal one.");
+            MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "GPS 已设为外置；此功能仅适用于内置 GPS。");
             break;
         case GPS_INTERNAL:
-            MENU_SET_WARNING(MENU_WARN_INFO,        "Internal GPS will be re-enabled at next startup.");
+            MENU_SET_WARNING(MENU_WARN_INFO,        "内置 GPS 将在下次启动时重新启用。");
             break;
         default:
-            MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "GPS broken (unknown state 0x%x)", gps_state);
+            MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "GPS 异常（未知状态 0x%x）", gps_state);
             break;
     }
 }

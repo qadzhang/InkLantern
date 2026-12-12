@@ -2753,7 +2753,7 @@ void info_edit_anchoring(uint32_t action, uint32_t parameter)
             
         case 1:
             snprintf(info_current_menu, sizeof(info_current_menu), "自身  %s  在元素 <%s>  %s  ", anchor_text[item->hdr.pos.anchor_flags_self & 0x0f], anchor_name, anchor_text[item->hdr.pos.anchor_flags & 0x0f]);
-            snprintf(info_current_desc, sizeof(info_current_desc), "拨轮：选择，方向键：选择锚点元素，SET：元素锚点");
+            snprintf(info_current_desc, sizeof(info_current_desc), "拨轮：选择，方向键：锚点元素，SET：元素锚点");
             break;
             
         case 2:

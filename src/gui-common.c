@@ -427,7 +427,7 @@ static int handle_digital_zoom_shortcut(struct event * event)
                     int x = 300;
                     prop_request_change(PROP_DIGITAL_ZOOM_RATIO, &x, 4);
                 }
-                NotifyBox(2000, "Zoom greater than 3x is disabled.\n");
+                NotifyBox(2000, "已禁用 3 倍以上变焦。\n");
                 return 0; // don't allow more than 3x zoom
             }
             if (event->param == BGMT_PRESS_ZOOM_OUT)

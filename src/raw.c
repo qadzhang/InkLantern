@@ -2834,8 +2834,8 @@ int can_use_raw_overlays_menu()
 MENU_UPDATE_FUNC(menu_set_warning_raw)
 {
     MENU_SET_WARNING(MENU_WARN_NOT_WORKING,
-        is_movie_mode() ? "[MOVIE] This feature requires you shooting RAW." :
-                          "[PHOTO] Set picture quality to RAW in Canon menu."
+        is_movie_mode() ? "[视频] 此功能需要拍摄 RAW 照片。" :
+                          "[拍照] 请在佳能菜单中将图像质量设为 RAW。"
     );
 }
 

@@ -116,12 +116,12 @@ void tp_intercept()
        cache_fake((uint32_t)&TryPostEvent, B_INSTR((uint32_t)&TryPostEvent, my_TryPostEvent), TYPE_ICACHE);
        cache_fake((uint32_t)&TryPostStageEvent, B_INSTR((uint32_t)&TryPostStageEvent, my_TryPostStageEvent), TYPE_ICACHE);
 #endif
-         NotifyBox(2000, "Now logging... ALL TryPostEvent's :)");
+         NotifyBox(2000, "开始记录…全部事件调用 :)");
     } else // subsequent call, save log to file
     {
 		tp_buf[tp_len] = 0;
         save_mem_to_file(tp_buf, tp_len, "tp.log");
-        NotifyBox(2000, "Saved %d bytes.", tp_len);
+        NotifyBox(2000, "已保存 %d 字节。", tp_len);
 		tp_len = 0;
     }
 }

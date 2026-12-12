@@ -632,7 +632,7 @@ void tskmon_trace_thread()
     /* check for availability */
     if(trace_start == &ret_0)
     {
-        NotifyBox(2000, "symbol 'trace_start' not found");
+        NotifyBox(2000, "未找到符号 'trace_start'");
         beep();
         beep();
         return;
@@ -641,13 +641,13 @@ void tskmon_trace_thread()
     /* if trace is already running, stop */
     if(tskmon_trace_active)
     {
-        bmp_printf(FONT_MED, 10, 20, "Stopping trace...");
+        bmp_printf(FONT_MED, 10, 20, "正在停止跟踪...");
         tskmon_trace_active = 0;
         beep();
         return;
     }
 
-    bmp_printf(FONT_MED, 10, 20, "Starting trace...");
+    bmp_printf(FONT_MED, 10, 20, "正在启动跟踪...");
     beep();
     msleep(2000);
 

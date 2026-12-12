@@ -319,19 +319,19 @@ static void unset_rear() { last_key = 0; }
 // curves
 static MENU_SELECT_FUNC(aperture_curve_set) { CURVE_SET(av, 0, 50); }
 static MENU_UPDATE_FUNC(aperture_curve_upd) {
-    MENU_SET_VALUE("在 BV %s%d.%d 时每 BV -%d.%d EV", FMT_FIXEDPOINT1(av_off), av_step /10, av_step % 10);
+    MENU_SET_VALUE("BV %s%d.%d：每 BV -%d.%d EV", FMT_FIXEDPOINT1(av_off), av_step /10, av_step % 10);
     MENU_CUSTOM_DRAW(av);
 }
 
 static MENU_SELECT_FUNC(iso_curve_set) { CURVE_SET(iso, 0, 50); }
 static MENU_UPDATE_FUNC(iso_curve_upd) {
-    MENU_SET_VALUE("在 BV %s%d.%d 时每 BV +%d.%d EV", FMT_FIXEDPOINT1(iso_off), iso_step / 10, iso_step % 10);
+    MENU_SET_VALUE("BV %s%d.%d：每 BV +%d.%d EV", FMT_FIXEDPOINT1(iso_off), iso_step / 10, iso_step % 10);
     MENU_CUSTOM_DRAW(sv);
 }
 
 static MENU_SELECT_FUNC(ec_curve_set) { CURVE_SET(ec, -50, 50); }
 static MENU_UPDATE_FUNC(ec_curve_upd) {
-    MENU_SET_VALUE("在 BV %s%d.%d 时每 BV %s%d.%d EV", FMT_FIXEDPOINT1(ec_off), FMT_FIXEDPOINT1S(ec_step));
+    MENU_SET_VALUE("BV %s%d.%d：每 BV %s%d.%d EV", FMT_FIXEDPOINT1(ec_off), FMT_FIXEDPOINT1S(ec_step));
     MENU_CUSTOM_DRAW(ec);
 }
 

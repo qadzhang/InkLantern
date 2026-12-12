@@ -407,7 +407,7 @@ MENU_UPDATE_FUNC(input_vol_up)
 	if (input_vol == 0 || !hibr_should_record_wav())	
 	{
 		MENU_SET_ENABLED(0);
-		MENU_SET_VALUE("OFF");
+		MENU_SET_VALUE("关");
 		if (sound == 0 && !recording) { SoundDevShutDownIn(); powered_input = 0; }
 	}
 	else if(hibr_should_record_wav())

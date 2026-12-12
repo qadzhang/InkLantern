@@ -69,12 +69,12 @@ extern int bmp_color_scheme;
 #define MENU_OFFSET 20
 #endif
 
-#define MY_MENU_NAME "我的菜单"
+#define MY_MENU_NAME "MyMenu"
 static struct menu * my_menu;
 static int my_menu_dirty = 0;
 
 /* modified settings menu */
-#define MOD_MENU_NAME "已修改"
+#define MOD_MENU_NAME "Modified"
 static struct menu * mod_menu;
 static int mod_menu_dirty = 1;
 
@@ -841,11 +841,12 @@ static void entry_guess_icon_type(struct menu_entry * entry)
         else if(entry->choices)
         {
             const char* first_choice = entry->choices[0];
-            if (streq(first_choice, "OFF") || streq(first_choice, "Hide"))
+            /* the first choice is an English keyword or its Chinese translation */
+            if (streq(first_choice, "OFF") || streq(first_choice, "Hide") || streq(first_choice, "关") || streq(first_choice, "隐藏"))
                 entry->icon_type = entry->max == 1 ? IT_BOOL : IT_DICE_OFF;
-            else if (streq(first_choice, "ON"))
+            else if (streq(first_choice, "ON") || streq(first_choice, "开"))
                 entry->icon_type = IT_BOOL_NEG;
-            else if (streq(first_choice, "Small"))
+            else if (streq(first_choice, "Small") || streq(first_choice, "小"))
                 entry->icon_type = IT_SIZE;
             else
                 entry->icon_type = IT_DICE;
@@ -2305,7 +2306,7 @@ static char* menu_help_get_line(const char* help, int line, char buf[MENU_MAX_HE
 static char* pickbox_string(struct menu_entry * entry, int i)
 {
     if (entry->choices) return (char*) entry->choices[i - entry->min];
-    if (entry->min == 0 && entry->max == 1) return i ? "ON" : "OFF";
+    if (entry->min == 0 && entry->max == 1) return i ? "开" : "关";
 
     // not configured; just use some reasonable defaults
     static char msg[20];
@@ -2420,10 +2421,10 @@ static int check_default_warnings(struct menu_entry * entry, char* warning)
     else if (DEPENDS_ON(DEP_MANUAL_FOCUS) && !is_manual_focus())
         snprintf(warning, MENU_MAX_WARNING_LEN, "此功能需要手动对焦。");
     else if (DEPENDS_ON(DEP_CFN_AF_HALFSHUTTER) && cfn_get_af_button_assignment() != AF_BTN_HALFSHUTTER && !is_manual_focus())
-        snprintf(warning, MENU_MAX_WARNING_LEN, "请在佳能菜单中将自动对焦设为半按快门(CFn/自定义控制)，或改用手动对焦。");
+        snprintf(warning, MENU_MAX_WARNING_LEN, "请在佳能菜单中将自动对焦设为半按快门，或改用手动对焦。");
 #if !defined(CONFIG_NO_HALFSHUTTER_AF_IN_LIVEVIEW)
     else if (DEPENDS_ON(DEP_CFN_AF_BACK_BUTTON) && cfn_get_af_button_assignment() == AF_BTN_HALFSHUTTER && !is_manual_focus())
-        snprintf(warning, MENU_MAX_WARNING_LEN, "请在佳能菜单中将自动对焦设为机背(*)按钮(CFn/自定义控制)，或改用手动对焦。");
+        snprintf(warning, MENU_MAX_WARNING_LEN, "请在佳能菜单中将自动对焦设为机背按钮(*)，或改用手动对焦。");
 #endif
     else if (DEPENDS_ON(DEP_EXPSIM) && lv && !lv_luma_is_accurate())
         snprintf(warning, MENU_MAX_WARNING_LEN, EXPSIM_WARNING_MSG);
@@ -2550,7 +2551,7 @@ entry_default_display_info(
     {
         if (entry->min == 0 && entry->max == 1)
         {
-            STR_APPEND(value, MENU_INT(entry) ? "ON" : "OFF");
+            STR_APPEND(value, MENU_INT(entry) ? "开" : "关");
         }
         else
         {
@@ -2676,6 +2677,8 @@ static void display_customize_marker(struct menu_entry * entry, int x, int y)
         batsu(x+4, y, junkie_mode ? COLOR_ORANGE : COLOR_RED);
 }
 
+static const char * menu_tab_label(const struct menu * menu);
+
 static void print_help_line(int color, int x, int y, char* msg)
 {
     int fnt = FONT(FONT_MED, color, MENU_BG_COLOR_HEADER_FOOTER);
@@ -2746,7 +2749,9 @@ entry_print(
             /* how much space we have to print our stuff? (we got some extra because of the smaller font) */
             int max_len = w;
             int current_len = bmp_string_width(fnt, info->name);
-            int extra_len = bmp_strlen_clipped(fnt, entry->parent_menu->name, max_len - current_len - 50);
+            /* tab names are English internally; show their Chinese label (menu_tab_label) */
+            const char* origin = menu_tab_label(entry->parent_menu);
+            int extra_len = bmp_strlen_clipped(fnt, origin, max_len - current_len - 50);
 
             /* try to modify the name to show where it's coming from */
             char new_name[100];
@@ -2756,7 +2761,7 @@ entry_print(
             {
                 /* we have some space to show the menu where the original entry is coming from */
                 /* (or at least some part of it) */
-                snprintf(new_name, MIN(extra_len + 1, sizeof(new_name)), "%s", entry->parent_menu->name);
+                snprintf(new_name, MIN(extra_len + 1, sizeof(new_name)), "%s", origin);
                 STR_APPEND(new_name, " - ");
             }
 
@@ -2898,7 +2903,7 @@ skip_name:
             submenu_key_hint(720-35, y + y_icon_offset, 40, COLOR_BLACK, ICON_ML_FORWARD);
     }
 
-    if (my_menu->selected && streq(my_menu->name, "最近使用") && !junkie_mode)
+    if (my_menu->selected && streq(my_menu->name, "Recent") && !junkie_mode)
     {
         /* debug info: show usage counters as small bars */
         int bar_color = entry->selected ? COLOR_LIGHT_BLUE : COLOR_GRAY(5);
@@ -3364,7 +3369,7 @@ my_menu_rebuild()
     if (!menu_has_visible_items(my_menu) && !customize_mode)
     {
         /* no user preferences? build it dynamically from usage counters */
-        my_menu->name = "最近使用";
+        my_menu->name = "Recent";
         menu_normalize_usage_counters();
 
         if (junkie_mode)
@@ -3672,7 +3677,10 @@ static char* junkie_get_shortvalue(struct menu_display_info * info, int fnt, int
 static char* junkie_get_shorttext(struct menu_display_info * info, int fnt, int maxlen)
 {
     // print name or value?
-    if (streq(info->value, "ON") || streq(info->value, "Default") || startswith(info->value, "OFF") || streq(info->value, "Normal") || (!info->value[0] && !info->short_value[0]))
+    /* both languages: generic on/off entries and translated choices */
+    if (streq(info->value, "ON") || streq(info->value, "开") || streq(info->value, "Default") || streq(info->value, "默认") ||
+        startswith(info->value, "OFF") || streq(info->value, "关") || streq(info->value, "Normal") || streq(info->value, "正常") ||
+        (!info->value[0] && !info->short_value[0]))
     {
         // ON/OFF is obvious by color; print just the name
         return junkie_get_shortname(info, fnt, maxlen);
@@ -4033,6 +4041,9 @@ static const char * menu_tab_label(const struct menu * menu)
         { "Scripts",      "脚本" },
         { "Games",        "游戏" },
         { "Intervalometer", "间隔拍摄" },
+        { "MyMenu",        "我的菜单" },
+        { "Modified",      "已修改" },
+        { "Recent",        "最近使用" },
     };
 
     for (unsigned int i = 0; i < COUNT(tab_labels); i++)
@@ -4288,7 +4299,7 @@ submenu_display(struct menu *submenu)
         w = 720 - 2 * bx;
         bmp_fill(MENU_BG_COLOR_HEADER_FOOTER,  bx,  by, w, 40);
         bmp_fill(COLOR_BLACK,  bx,  by + 40, w, h-40);
-        bmp_printf(FONT(FONT_CANON, COLOR_WHITE, NO_BG_ERASE),  bx + 15,  by + 2, "%s", submenu->name);
+        bmp_printf(FONT(FONT_CANON, COLOR_WHITE, NO_BG_ERASE),  bx + 15,  by + 2, "%s", menu_tab_label(submenu));
 
         for (int i = 0; i < 5; i++)
             bmp_draw_rect(45,  bx - i,  by - i, w + i * 2, h + i * 2);
@@ -6995,7 +7006,10 @@ int menu_set_str_value_from_script(const char* name, const char* entry_name, cha
         if (len_val < len_cur && startswith(current, value))
         {
             /* comma or space after the requested value? ok, assume separator */
-            if (current[len_val] == ',' || current[len_val] == ' ')
+            /* (a non-ASCII byte too: translated strings use full-width punctuation,
+             * e.g. "23.976（默认 25）" when the script asks for "23.976") */
+            unsigned char after = (unsigned char) current[len_val];
+            if (after == ',' || after == ' ' || after >= 0x80)
             {
                 printf("menu.set('%s', '%s'): matched separator (%s)\n", entry_name, value, current);
                 goto ok;

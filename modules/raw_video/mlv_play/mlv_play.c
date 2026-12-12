@@ -647,7 +647,8 @@ static uint32_t mlv_play_osd_draw()
     uint32_t y_offset = 28;
 
     /* undraw last drawn OSD item */
-    static char osd_line[64] = "";
+    /* UTF-8 labels (e.g. Chinese, 3 bytes per character) need more room than ASCII */
+    static char osd_line[96] = "";
     
     uint32_t w = bmp_string_width(FONT_LARGE, osd_line);
     uint32_t h = fontspec_height(FONT_LARGE);
@@ -712,9 +713,8 @@ static uint32_t mlv_play_osd_draw()
             selected_x = bmp_string_width(FONT_LARGE, osd_line);
         }
         
-        strcat(osd_line, "  ");
-        strcat(osd_line, msg);
-        strcat(osd_line, "  ");
+        /* bounded append: never write past osd_line, whatever the labels */
+        STR_APPEND(osd_line, "  %s  ", msg);
     }
     
     w = bmp_string_width(FONT_LARGE, osd_line);
@@ -1059,7 +1059,7 @@ static void mlv_play_save_index(char *base_filename, mlv_file_hdr_t *ref_file_hd
         {
             char msg[36];
             
-            snprintf(msg, sizeof(msg), "正在保存索引（%d 项）...", entries);
+            snprintf(msg, sizeof(msg), "保存索引（%d 项）...", entries);
             mlv_play_progressbar(pct, msg);
             last_pct = pct;
         }

@@ -169,7 +169,7 @@ static MENU_UPDATE_FUNC(silent_pic_display)
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "全分辨率照片仅限手动 (M) 拍照模式。");
     }
 
-    if (silent_pic_mode == SILENT_PIC_MODE_FULLRES_LV && menu_get_value_from_script("视频", "裁切模式") == INT_MIN)
+    if (silent_pic_mode == SILENT_PIC_MODE_FULLRES_LV && menu_get_value_from_script("Movie", "裁切模式") == INT_MIN)
     {
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "全分辨率实时取景需要加载 crop_rec 模块。");
     }
@@ -982,7 +982,7 @@ silent_pic_take_lv(int interactive)
         /* also prevent zoom (x5/x10) from being restored by ResumeLiveView */
         lv_dispsize = 1;
         PauseLiveView();
-        menu_set_str_value_from_script("视频", "裁切模式", "全分辨率实时取景", INT_MIN);
+        menu_set_str_value_from_script("Movie", "裁切模式", "全分辨率实时取景", INT_MIN);
         ResumeLiveView();
     }
 
@@ -1264,7 +1264,7 @@ cleanup:
     {
         /* turn off Full-res LiveView from crop_rec */
         PauseLiveView();
-        menu_set_value_from_script("视频", "裁切模式", 0);
+        menu_set_value_from_script("Movie", "裁切模式", 0);
     }
 
     ResumeLiveView();

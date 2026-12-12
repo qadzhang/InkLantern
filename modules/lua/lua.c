@@ -906,11 +906,11 @@ static MENU_UPDATE_FUNC(script_print_state)
             else
             {
                 MENU_SET_WARNING(MENU_WARN_INFO,
-                    "正在后台运行。复杂脚本%s%s%s%s%s。",
-                    script->cant_unload & (1<<LUA_TASK_UNLOAD_MASK)   ? "；正在运行任务" : "",
-                    script->cant_unload & (1<<LUA_LVINFO_UNLOAD_MASK) ? "；LVInfo 项" : "",
-                    script->cant_unload & (1<<LUA_PROP_UNLOAD_MASK)   ? "；属性处理程序" : "",
-                    script->cant_unload & 0xFFFFFFF0                  ? "；事件处理程序" : "",
+                    "后台运行。复杂脚本%s%s%s%s%s。",
+                    script->cant_unload & (1<<LUA_TASK_UNLOAD_MASK)   ? "；运行任务" : "",
+                    script->cant_unload & (1<<LUA_LVINFO_UNLOAD_MASK) ? "；LVInfo" : "",
+                    script->cant_unload & (1<<LUA_PROP_UNLOAD_MASK)   ? "；属性处理" : "",
+                    script->cant_unload & 0xFFFFFFF0                  ? "；事件处理" : "",
                     script->cant_unload & (1<<LUA_MENU_UNLOAD_MASK)   ? "；菜单项" : ""
                 );
             }

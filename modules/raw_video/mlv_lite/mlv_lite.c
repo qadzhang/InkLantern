@@ -4014,7 +4014,7 @@ static MENU_UPDATE_FUNC(raw_playback_update)
 static struct menu_entry raw_video_menu[] =
 {
     {
-        .name = "RAW video",
+        .name = "RAW 视频",
         .priv = &raw_video_enabled,
         .max = 1,
         .update = raw_main_update,

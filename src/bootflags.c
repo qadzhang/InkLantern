@@ -172,7 +172,7 @@ bootflag_write_bootblock( void )
         rc = dev->write_block( dev, block, p.sectors_before_partition, 1 );
         if (rc != 1)
         {
-            NotifyBox(2000, "Bootflag write failed\np.type=%d, p.sec = %d, rc=%d", p.type, p.sectors_before_partition, rc); 
+            NotifyBox(2000, "启动标志写入失败\np.type=%d, p.sec=%d, rc=%d", p.type, p.sectors_before_partition, rc); 
             msleep(2000);
             return 0;
         }
@@ -197,7 +197,7 @@ bootflag_write_bootblock( void )
     else
     {
         fio_free( block );
-        NotifyBox(2000, "Unknown partition: %d", p.type); msleep(2000);
+        NotifyBox(2000, "未知分区：%d", p.type); msleep(2000);
         return 0;
     }
     fio_free( block );
@@ -256,7 +256,7 @@ bootflag_write_bootblock( void )
     }
     else // if it's not FAT16 neither FAT32, don't do anything.
     {
-        NotifyBox(2000, "Unknown partition :("); msleep(2000);
+        NotifyBox(2000, "未知分区 :("); msleep(2000);
         return 0;
     }
     

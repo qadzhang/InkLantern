@@ -309,7 +309,7 @@ INIT_FUNC("state_init", state_init);
 
 #ifdef FEATURE_SHOW_STATE_FPS
 void update_state_fps() {
-    NotifyBox(1000,"Logging");
+    NotifyBox(1000,"记录中");
     FILE* state_log_file = 0;
     state_log_file = FIO_CreateFile("state.log");
     if(state_log_file) {
@@ -324,7 +324,7 @@ void update_state_fps() {
         FIO_CloseFile(state_log_file);
         state_log_file = 0;
     }
-    NotifyBox(1000,"Done");
+    NotifyBox(1000,"完成");
 
 }
 #endif

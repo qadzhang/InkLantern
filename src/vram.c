@@ -556,8 +556,8 @@ void yuv422_buffer_check()
          */
         
         bmp_printf(FONT_MED, 50, 200, 
-            "YUV buffer was not initialized.\n"
-            "Please take a picture or go to LiveView."
+            "YUV 缓冲区尚未初始化。\n"
+            "请先拍一张照片，或进入实时取景。"
         );
     }
 }

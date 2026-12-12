@@ -296,7 +296,7 @@ static void wav_recordsmall(char* filename, int duration, int show_progress)
     uint8_t* wav_buf = fio_malloc(sizeof(wav_header) + N);
     if (!wav_buf) 
     {
-        NotifyBox(2000, "WAV: not enough memory");
+        NotifyBox(2000, "WAV：内存不足");
         return;
     }
 

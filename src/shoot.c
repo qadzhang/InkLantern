@@ -536,7 +536,7 @@ static MENU_UPDATE_FUNC(intervalometer_display)
     }
     else
     {
-        MENU_SET_VALUE("OFF");
+        MENU_SET_VALUE("关");
     }
 
     if (shooting_mode != SHOOTMODE_M && !is_bulb_mode())
@@ -2512,7 +2512,7 @@ static MENU_UPDATE_FUNC(hdr_display)
 {
     if (!hdr_enabled)
     {
-        MENU_SET_VALUE("OFF");
+        MENU_SET_VALUE("关");
     }
     else
     {

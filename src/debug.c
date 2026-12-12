@@ -582,8 +582,8 @@ static void save_crash_log()
 
     if (crash_log_requested == 1)
     {
-        NotifyBox(5000, "已检测到崩溃，日志文件已保存。\n"
-                        "请将 CRASH%02d.LOG 发送给 ML 开发者。\n"
+        NotifyBox(5000, "崩溃，日志已保存。\n"
+                        "请把 CRASH%02d.LOG 发给开发者。\n"
                         "\n"
                         "%s", log_number, get_assert_msg());
     }
@@ -750,7 +750,7 @@ static MENU_UPDATE_FUNC(totalshoot_display)
 static MENU_UPDATE_FUNC(efictemp_display)
 {
     MENU_SET_VALUE(
-        "%d C, %d F, %d raw",
+        "%d"SYM_DEGREE"C, %d"SYM_DEGREE"F, 原始 %d",
         EFIC_CELSIUS, FAHRENHEIT, efic_temp
     );
 }

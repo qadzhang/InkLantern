@@ -3,20 +3,22 @@
 """
 gen_cjk_font.py — 生成 Magic Lantern 中文点阵字体 data/fonts/cjk.rbf
 
-WHAT : 扫描 ML 源码（src/ modules/ platform/）中 >= 0x2000 的 Unicode 码点，
+WHAT : 扫描 ML 源码（src/ modules/ platform/）字符串字面量中 >= 0xA0 的 Unicode 码点
+       （0x80..0x9F 是 ML 的单字节符号区；已映射到 ML 符号的 ° µ ± × … ∞ ⚠ 不收），
        用 Noto Sans CJK SC 光栅化为 24x24 1-bit 点阵（相机端按字体高度缩放绘制），打包成 CJK.RBF 私有格式，
        供 src/rbf_font.c 的 UTF-8 渲染层在相机上加载。
 WHY  : RBF 基础字体只覆盖单字节字符集；中文字形必须由独立字库提供。
        字符集从源码字符串自动派生 —— 翻译改了，重跑本脚本即可，永不脱节。
 HOW  : 文件格式（小端）:
          u32 magic 0x314B4A43 ("CJK1")
-         u16 height (16)   u16 wbytes (2)
+         u16 height (24)   u16 wbytes (3)
          u32 count        u32 index_off (20)   u32 glyphs_off
          u16 index[count]  码点升序
          u8  glyphs[count * height * wbytes]   行主序、字节内 LSB 在前
 用法 :
        python3 tools/cjk/gen_cjk_font.py            # 正常：扫源码生成
-       python3 tools/cjk/gen_cjk_font.py --preview  # 同时输出预览 PNG
+       python3 tools/cjk/gen_cjk_font.py --preview  # 同时输出 24px 原生点阵回读预览 PNG
+                                                    #（交付用的混排预览图另由 make_preview.py 生成）
 依赖 : python3-pil + fonts-noto-cjk
 """
 import argparse
@@ -30,7 +32,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT_PATH = os.path.join(REPO, "data", "fonts", "cjk.rbf")
-PREVIEW_PATH = os.path.join(REPO, "tools", "cjk", "preview.png")
+# 24px 原生点阵的回读预览；交付用的混排预览图由 make_preview.py 输出到 preview.png
+PREVIEW_PATH = os.path.join(REPO, "tools", "cjk", "preview_roundtrip.png")
 
 CELL_W = 24          # 字形格宽（像素）
 CELL_H = 24          # 字形格高（像素）
@@ -38,8 +41,13 @@ WBYTES = CELL_W // 8
 THRESHOLD = 96       # 抗锯齿灰度 -> 1bit 的阈值
 FONT_PX = 24         # 光栅化请求字号（绘制时按当前字体高度缩放）
 
-# 始终包含的最小中文标点集（>= 0x2000）；翻译实际用到的字符由字面量扫描补齐
-ALWAYS_INCLUDE = "，。、：；！？（）—…·"
+# 始终包含的最小中文标点集（均高于 ML 单字节符号区 0x9F，含 U+00B7 ·）；翻译实际用到的字符由字面量扫描补齐
+ALWAYS_INCLUDE = "，。、：；！？（）—·"
+
+# 这些 Unicode 字符由渲染层映射到 ML 自带符号字形（src/rbf_font.c 的
+# unicode_to_rbf_symbol），不进 CJK 字库
+SYMBOL_MAPPED = {0x00B0, 0x00B5, 0x00B1, 0x00D7, 0x2026, 0x221E, 0x26A0}
+CHARSET_MIN = 0xA0      # 0x80..0x9F 是 ML 的单字节符号区，由基础字体负责
 
 
 def find_cjk_font():
@@ -69,7 +77,7 @@ def find_cjk_font():
 
 
 def scan_codepoints(roots):
-    """只从 C 字符串字面量中收集 >= 0x2000 的码点（相机是菜单界面不是阅读器，
+    """只从 C 字符串字面量中收集 >= CHARSET_MIN 的码点（相机是菜单界面不是阅读器，
     注释/文档里的汉字不进字库——这是 CHDK 中文版的成熟做法）"""
     lit_re = re.compile(r'"((?:[^"\\\n]|\\.)*"?)')
     found = set()
@@ -84,7 +92,7 @@ def scan_codepoints(roots):
             for m in lit_re.finditer(text):
                 for ch in m.group(1):
                     cp = ord(ch)
-                    if cp >= 0x2000 and not (0xD800 <= cp <= 0xDFFF):
+                    if cp >= CHARSET_MIN and cp <= 0xFFFF:
                         found.add(cp)
     return found
 
@@ -167,7 +175,7 @@ def make_preview(cps, rbf_path):
         cp = ord(ch)
         g = cp2glyph.get(cp)
         if g is None:
-            if cp < 0x2000:
+            if cp < CHARSET_MIN:
                 d.text((x, 32), ch, font=ImageFont.load_default(), fill=0)
                 x += 8
             else:
@@ -196,8 +204,8 @@ def main():
 
     cps = scan_codepoints(args.roots)
     cps |= {ord(c) for c in ALWAYS_INCLUDE}
-    # 剔除明显不是文字的区间（私用区等）
-    cps = {cp for cp in cps if cp <= 0xFFFD}
+    # 与渲染器约定一致：映射到 ML 符号的字符不进字库
+    cps -= SYMBOL_MAPPED
 
     blob, sorted_cps = build_font(cps)
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)

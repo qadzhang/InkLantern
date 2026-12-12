@@ -80,5 +80,6 @@ syntax: regexp
 
 # 本地工具链与生成物（不入库；重建方法见 dist/README.md）
 toolchain/
-tools/cjk/preview.png
+tools/cjk/preview*.png
+__pycache__/
 !dist/*.zip

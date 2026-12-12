@@ -135,11 +135,11 @@ MENU_UPDATE_FUNC(raw_histo_update)
 
     if (RAW_HISTOBAR_ENABLED)
     {
-        MENU_SET_WARNING(MENU_WARN_INFO, "Will use Histobar in LiveView, RAW histogram after taking a pic.");
+        MENU_SET_WARNING(MENU_WARN_INFO, "实时取景时显示直方条，拍照后显示 RAW 直方图。");
     }
     else if (RAW_HISTOGRAM_ENABLED)
     {
-        MENU_SET_WARNING(MENU_WARN_INFO, "Will use RAW histogram in LiveView and after taking a pic.");
+        MENU_SET_WARNING(MENU_WARN_INFO, "实时取景时和拍照后均显示 RAW 直方图。");
     }
 }
 #endif
@@ -370,7 +370,7 @@ void hist_draw_image(
                 if (stops_until_overexposure != INT_MIN)
                     snprintf(msg, sizeof(msg), "E%s%d.%d", FMT_FIXEDPOINT1(stops_until_overexposure));
                 else
-                    snprintf(msg, sizeof(msg), "OVER");
+                    snprintf(msg, sizeof(msg), "过曝");
                 break;
             }
 
@@ -395,10 +395,10 @@ MENU_UPDATE_FUNC(hist_print)
         
         MENU_SET_VALUE(
             "%s%s",
-            raw ? (RAW_HISTOBAR_ENABLED ? "RAW HistoBar" : "RAW RGB") :
-            hist_type == 0 ? "Luma (YUV)" :
-            hist_type == 1 ? "RGB (YUV)" : "RAW N/A",
-            hist_log ? ", Log" : (raw && RAW_HISTOBAR_ENABLED) ? "" : ", Linear"
+            raw ? (RAW_HISTOBAR_ENABLED ? "RAW 直方条" : "RAW RGB") :
+            hist_type == 0 ? "亮度 (YUV)" :
+            hist_type == 1 ? "RGB (YUV)" : "RAW 不可用",
+            hist_log ? "，对数" : (raw && RAW_HISTOBAR_ENABLED) ? "" : "，线性"
         );
     }
 #endif
@@ -410,13 +410,13 @@ MENU_UPDATE_FUNC(hist_warn_display)
 {
 #if defined(FEATURE_HISTOGRAM)
     MENU_SET_VALUE(
-        "Clip warning  : %s",
-        hist_warn == 0 ? "OFF" :
-        hist_warn == 1 ? "0.001% px" :
-        hist_warn == 2 ? "0.01% px" :
-        hist_warn == 3 ? "0.1% px" :
-        hist_warn == 4 ? "1% px" :
-                         "Gradual"
+        "过曝提示：%s",
+        hist_warn == 0 ? "关" :
+        hist_warn == 1 ? "0.001% 像素" :
+        hist_warn == 2 ? "0.01% 像素" :
+        hist_warn == 3 ? "0.1% 像素" :
+        hist_warn == 4 ? "1% 像素" :
+                         "渐进"
     );
 #endif /* defined(FEATURE_HISTOGRAM) */
 }
@@ -768,7 +768,7 @@ static LVINFO_UPDATE_FUNC(histobar_indic_update)
             if (stops_until_overexposure != INT_MIN)
                 snprintf(buffer, sizeof(buffer), SYM_ETTR"%s%d.%d", FMT_FIXEDPOINT1(stops_until_overexposure));
             else
-                snprintf(buffer, sizeof(buffer), "OVER");
+                snprintf(buffer, sizeof(buffer), "过曝");
             break;
         }
     }

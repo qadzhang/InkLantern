@@ -89,6 +89,32 @@ static inline uint32_t fontspec_bg(uint32_t fontspec) { return (fontspec >> 8) &
 static inline uint32_t fontspec_height(uint32_t fontspec) { return fontspec_font(fontspec)->height; }
 static inline uint32_t fontspec_width(uint32_t fontspec) { return fontspec_font(fontspec)->width; }
 
+/* ML 单字节符号（与真实 src/bmp.h 保持一致；rbf_font.c 在编译期核对其取值） */
+#define SYM_DOTS        "\x7F"
+#define SYM_ISO         "\x80"
+#define SYM_F_SLASH     "\x81"
+#define SYM_1_SLASH     "\x82"
+#define SYM_DEGREE      "\x83"
+#define SYM_MICRO       "\x84"
+#define SYM_PLUSMINUS   "\x85"
+#define SYM_LV          "\x86"
+#define SYM_BULLET      "\x87"
+#define SYM_TIMES       "\x88"
+#define SYM_SMALL_C     "\x89"
+#define SYM_SMALL_M     "\x8A"
+#define SYM_INFTY       "\x8B"
+#define SYM_WARNING     "\x8C"
+#define SYM_COPYRIGHT   "\x8D"
+#define SYM_REGTRMARK   "\x8E"
+#define SYM_TRADEMARK   "\x8F"
+#define SYM_THIN_BOX    "\x90"
+#define SYM_THIN_FBOX   "\x91"
+#define SYM_FILLRSQUARE "\x92"
+#define SYM_FILLCIRCLE  "\x93"
+#define SYM_PLAYICON    "\x94"
+#define SYM_DR          "\x9E"
+#define SYM_ETTR        "\x9F"
+
 /* BFNT 后端存根（测试不覆盖 Canon ROM 字体路径） */
 void bfnt_draw_char(int ch, int x, int y, int fg, int bg);
 void bfnt_puts(const char *str, int x, int y, int fg, int bg);

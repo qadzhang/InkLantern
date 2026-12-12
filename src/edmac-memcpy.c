@@ -111,7 +111,7 @@ void edmac_memcpy_res_lock()
     int r = LockEngineResources(resLock);
     if (r & 1)
     {
-        NotifyBox(2000, "ResLock fail %x %x", resLock, r);
+        NotifyBox(2000, "资源锁失败 %x %x", resLock, r);
         return;
     }
     //~ bmp_printf(FONT_MED, 50, 50, "Locked!");
@@ -226,7 +226,7 @@ void edmac_copy_rectangle_adv_finish()
     int r = take_semaphore(edmac_read_done_sem, 1000);
     if(r != 0)
     {
-        NotifyBox(2000, "EDMAC timeout");
+        NotifyBox(2000, "EDMAC 超时");
     }
     
     edmac_copy_rectangle_adv_cleanup();
